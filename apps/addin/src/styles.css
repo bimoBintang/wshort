@@ -1,0 +1,17 @@
+:root { font-family: Inter, system-ui, sans-serif; color: #1f2937; background: #f7f8fb; }
+body { margin: 0; }
+.app { padding: 16px; max-width: 720px; margin: 0 auto; }
+h1 { margin: 0 0 4px; font-size: 22px; }
+h3 { margin: 0 0 10px; font-size: 14px; }
+.muted { color: #6b7280; font-size: 13px; }
+.card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; margin: 12px 0; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #6b7280; margin-bottom: 10px; }
+input { padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; color: #111827; }
+.row { display: flex; gap: 8px; margin: 8px 0; }
+button { background: #1f6feb; color: #fff; border: 0; padding: 9px 12px; border-radius: 8px; cursor: pointer; font: inherit; }
+button.secondary { background: #fff; color: #1f6feb; border: 1px solid #cfe0fb; }
+button:disabled { opacity: 0.5; cursor: default; }
+pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 0; }
+code { font-size: 12px; }
+.list { list-style: none; padding: 0; margin: 0; }
+.list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
