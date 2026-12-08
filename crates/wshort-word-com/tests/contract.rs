@@ -4,8 +4,8 @@ use std::sync::Mutex;
 
 use wshort_core::ports::{PortFuture, WordPort};
 use wshort_domain::{
-    AffectedRange, Capability, CapabilitySet, DocumentContext, DocumentInfo, DocumentOp, OpOutcome,
-    SelectionInfo, SelectionKind, WShortError,
+    AffectedRange, Capability, CapabilitySet, DocumentContext, DocumentInfo, DocumentOp,
+    FieldScope, OpOutcome, SelectionInfo, SelectionKind, WShortError,
 };
 
 fn sample_context() -> DocumentContext {
@@ -78,7 +78,7 @@ impl WordPort for FakeWordPort {
         let caps = self.capabilities.clone();
         Box::pin(async move {
             if !caps.supports(Capability::DocumentApplyStyle) {
-                return Err(WShortError::UnsupportedOperation {
+                return Err(WShortError::CapabilityUnavailable {
                     capability: "document.applyStyle".to_owned(),
                 });
             }
@@ -91,7 +91,9 @@ impl WordPort for FakeWordPort {
 }
 
 fn contract_reports_unavailable(port: &dyn WordPort) {
-    assert!(!port.capabilities().supports(Capability::DocumentReadContext));
+    assert!(!port
+        .capabilities()
+        .supports(Capability::DocumentReadContext));
 }
 
 async fn contract_context_unavailable(port: &dyn WordPort) {
@@ -100,9 +102,21 @@ async fn contract_context_unavailable(port: &dyn WordPort) {
 }
 
 async fn contract_connected_context(port: &dyn WordPort) {
-    assert!(port.capabilities().supports(Capability::DocumentReadContext));
+    assert!(port
+        .capabilities()
+        .supports(Capability::DocumentReadContext));
     let ctx = port.context().await.unwrap();
     assert_eq!(ctx.document.name, "Doc.docx");
+}
+
+async fn contract_apply_unsupported_when_capability_missing(port: &dyn WordPort) {
+    let err = port
+        .apply(DocumentOp::UpdateFields {
+            scope: FieldScope::All,
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, WShortError::CapabilityUnavailable { .. }));
 }
 
 #[test]
@@ -123,12 +137,20 @@ async fn fake_connected_context_contract() {
     contract_connected_context(&port).await;
 }
 
+#[tokio::test]
+async fn fake_apply_unsupported_contract() {
+    let port = FakeWordPort::connected();
+    contract_apply_unsupported_when_capability_missing(&port).await;
+}
+
 #[cfg(windows)]
 #[tokio::test]
 async fn windows_adapter_unavailable_contract() {
     let port = wshort_word_com::WordComAdapter::new();
     // When Word is not attached, adapter must report unavailable (not panic/hang).
-    assert!(!port.capabilities().supports(Capability::DocumentReadContext));
+    assert!(!port
+        .capabilities()
+        .supports(Capability::DocumentReadContext));
     let err = port.context().await.unwrap_err();
     assert!(matches!(err, WShortError::WordUnavailable { .. }));
 }
