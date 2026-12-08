@@ -11,8 +11,10 @@ use wshort_domain::{CapabilitySet, DocumentContext, DocumentOp, OpOutcome, WShor
 
 use crate::AppState;
 
+#[cfg(not(windows))]
 struct UnavailableWordPort;
 
+#[cfg(not(windows))]
 impl WordPort for UnavailableWordPort {
     fn capabilities(&self) -> CapabilitySet {
         CapabilitySet::none()
@@ -44,7 +46,12 @@ impl Clock for SystemClock {
 }
 
 pub fn build_context() -> ApiContext {
-    let mut core = Core::new(Arc::new(UnavailableWordPort), Arc::new(SystemClock));
+    #[cfg(windows)]
+    let word: Arc<dyn WordPort> = Arc::new(wshort_word_com::WordComAdapter::new());
+    #[cfg(not(windows))]
+    let word: Arc<dyn WordPort> = Arc::new(UnavailableWordPort);
+
+    let mut core = Core::new(word, Arc::new(SystemClock));
     let _ = register_builtins(&mut core);
     ApiContext {
         core: Arc::new(core),
