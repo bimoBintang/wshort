@@ -2,9 +2,9 @@ name: runtime
 
 on:
   push:
-    branches: [development, staging, production]
+    branches: [main, development, staging, production]
   pull_request:
-    branches: [development, staging, production]
+    branches: [main, development, staging, production]
 
 jobs:
   test:
