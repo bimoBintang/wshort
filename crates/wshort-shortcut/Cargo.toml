@@ -1,0 +1,13 @@
+[package]
+name = "wshort-shortcut"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+wshort-domain = { path = "../wshort-domain" }
+
+[lints]
+workspace = true

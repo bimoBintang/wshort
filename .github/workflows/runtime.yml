@@ -1,0 +1,27 @@
+name: runtime
+
+on:
+  push:
+    branches: [development, staging, production]
+  pull_request:
+    branches: [development, staging, production]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test runtime
+        run: cargo test -p wshort-domain -p wshort-runtime
+      - name: Build workspace
+        run: cargo check --workspace --all-targets
+      - name: Check benchmark tool
+        run: cargo check -p bench-check
+      - name: Generated files clean
+        run: git status --porcelain

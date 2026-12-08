@@ -1,0 +1,74 @@
+# Frozen benchmark thresholds for WShort.
+# Change only through a separate commit with a written reason.
+# The gate machine is a dedicated Windows 11 VM; update this string when it changes.
+
+[machine]
+name = "windows-11-gate-vm"
+cpu = "4 vCPU"
+ram_gb = 8
+rust = "stable"
+profile = "release"
+
+[runtime_init]
+metric = "JsRuntime::try_new + bootstrap"
+p50_ms = 30
+p95_ms = 50
+condition = "release, warm, 30 rounds"
+samples = 30
+triggers_snapshot = true
+
+[plugin_init]
+metric = "load module + onActivate resolve"
+p95_ms = 500
+condition = "release, cold cache, 30 rounds"
+samples = 30
+triggers_snapshot = false
+
+[eval_p99]
+metric = "execute_script + resolve"
+payload = "small expression"
+p99_ms = 5
+concurrency = 1
+condition = "release, 1000 warm-up discarded, 10000 samples"
+
+[m3_service_1kb]
+metric = "RPC service time"
+payload_bytes = 1024
+p99_ms = 2
+concurrency = 1
+samples = 10000
+
+[m3_service_100kb]
+metric = "RPC service time"
+payload_bytes = 102400
+p99_ms = 20
+concurrency = 1
+samples = 10000
+
+[m3_throughput_32]
+metric = "32 plugins x 1 request"
+mode = "throughput + queue_p99"
+p99_queue_ms = 50
+samples = 1000
+
+[load_50_cold]
+metric = "load 50-file TS, cold cache"
+max_ms = 500
+samples = 30
+
+[load_50_warm]
+metric = "load 50-file TS, warm cache"
+max_ms = 50
+samples = 30
+
+[console_budget]
+lines_per_second = 1000
+bytes_per_second = 262144
+scope = "per plugin, activation + deactivation + command + microtasks"
+
+[rss_delta]
+baseline = "after 10 warm-up cycles"
+max_percent = 5
+max_absolute_mb = 32
+thread_delta = 0
+windows_handle_max = 0

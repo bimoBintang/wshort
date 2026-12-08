@@ -1,0 +1,25 @@
+[package]
+name = "wshort-config"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+schemars = { workspace = true }
+jsonschema = { workspace = true }
+tracing = { workspace = true }
+base64 = "0.22"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+wshort-shortcut = { path = "../wshort-shortcut" }
+wshort-domain = { path = "../wshort-domain" }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

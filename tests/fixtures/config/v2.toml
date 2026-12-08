@@ -1,0 +1,22 @@
+schemaVersion = 2
+
+[general]
+language = "id-ID"
+theme = "dark"
+startWithWindows = true
+checkUpdates = true
+
+[shortcuts]
+enabled = true
+captureMode = "hook"
+lateModifierWindowMs = 0
+multistepTimeoutMs = 1200
+conflictPolicy = "reject"
+
+[[shortcuts.bindings]]
+command = "format.heading1"
+chord = "Ctrl+Alt+1"
+
+[api]
+enabled = true
+port = 47321
