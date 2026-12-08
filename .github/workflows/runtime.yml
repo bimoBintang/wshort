@@ -21,6 +21,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test runtime
         run: cargo test -p wshort-domain -p wshort-runtime
+      - name: Prepare desktop frontend dist placeholder
+        shell: bash
+        run: |
+          mkdir -p crates/wshort-desktop/ui/dist
+          printf '%s\n' '<!doctype html><html><head><meta charset="UTF-8"><title>WShort</title></head><body><div id="root"></div></body></html>' > crates/wshort-desktop/ui/dist/index.html
       - name: Build workspace
         run: cargo check --workspace --all-targets
       - name: Check benchmark tool
