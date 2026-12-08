@@ -24,7 +24,10 @@ pub fn run() {
         }))
         .setup(|app| {
             let ctx = rpc::build_context();
-            app.manage(AppState { ctx: Arc::new(ctx) });
+            app.manage(AppState {
+                ctx: Arc::new(ctx),
+                confirm: confirm::ConfirmStore::new(),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![rpc::rpc_call])
