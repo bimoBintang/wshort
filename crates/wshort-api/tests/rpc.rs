@@ -292,3 +292,25 @@ async fn rate_limit_enforced() {
     assert!(saw_429_equiv, "expected -32008 rate limit");
     server.shutdown().await;
 }
+
+#[tokio::test]
+async fn word_status_reports_unavailable_capabilities() {
+    let (server, base) = start_server().await;
+    let token = pair_and_token(&base, server.pairing_code()).await;
+    let resp = rpc_call(
+        &base,
+        &token,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "word.status",
+            "params": {}
+        }),
+    )
+    .await;
+
+    let result = &resp["result"];
+    assert_eq!(result["available"], false);
+    assert_eq!(result["host"], "desktop-com");
+    assert_eq!(result["capabilities"]["document.readContext"], false);
+}

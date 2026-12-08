@@ -29,6 +29,7 @@ fn method_allowed_for_ui(method: &str) -> bool {
         method,
         "initialize"
             | "system.ping"
+            | "word.status"
             | "context.get"
             | "command.list"
             | "command.execute"
@@ -90,6 +91,7 @@ async fn dispatch_inner(
     match method {
         "initialize" => handle_initialize(ctx, params),
         "system.ping" => Ok(json!({ "pong": true })),
+        "word.status" => handle_word_status(ctx),
         "context.get" => handle_context_get(ctx, params).await,
         "command.list" => handle_command_list(ctx, params),
         "command.execute" => handle_command_execute(ctx, params).await,
@@ -545,4 +547,14 @@ async fn handle_config_reset(ctx: &ApiContext) -> Result<Value, WShortError> {
     let principal = wshort_core::Principal::desktop();
     ctx.core.reset_config(&principal).await?;
     Ok(serde_json::json!({ "ok": true }))
+}
+
+fn handle_word_status(ctx: &ApiContext) -> Result<Value, WShortError> {
+    let caps = ctx.core.capabilities();
+    let available = caps.supports(wshort_domain::Capability::DocumentReadContext);
+    Ok(json!({
+        "available": available,
+        "host": "desktop-com",
+        "capabilities": caps.to_map(),
+    }))
 }
