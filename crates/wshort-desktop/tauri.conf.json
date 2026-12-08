@@ -4,8 +4,14 @@
   "version": "0.1.0",
   "identifier": "id.wshort.desktop",
   "build": {
-    "beforeDevCommand": "npm run dev --prefix ui",
-    "beforeBuildCommand": "npm run build --prefix ui",
+    "beforeDevCommand": {
+      "script": "npm run dev",
+      "cwd": "ui"
+    },
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": "ui"
+    },
     "devUrl": "http://localhost:5173",
     "frontendDist": "ui/dist"
   },
