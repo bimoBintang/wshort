@@ -1,0 +1,31 @@
+[package]
+name = "wshort-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wshort"
+path = "src/main.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+semver = { workspace = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+wshort-api = { path = "../wshort-api" }
+wshort-config = { path = "../wshort-config" }
+wshort-core = { path = "../wshort-core" }
+wshort-domain = { path = "../wshort-domain" }
+wshort-plugin = { path = "../wshort-plugin" }
+wshort-runtime = { path = "../wshort-runtime" }
+wshort-shortcut = { path = "../wshort-shortcut" }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

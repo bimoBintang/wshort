@@ -1,0 +1,42 @@
+name: runtime
+
+on:
+  push:
+    branches: [main, development, staging, production]
+  pull_request:
+    branches: [main, development, staging, production]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout (sha256 repo)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.head_ref || github.sha }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}"
+          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "$REF"
+          git checkout --detach FETCH_HEAD
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test runtime
+        run: cargo test -p wshort-domain -p wshort-runtime
+      - name: Prepare desktop frontend dist placeholder
+        shell: bash
+        run: |
+          mkdir -p crates/wshort-desktop/ui/dist
+          printf '%s\n' '<!doctype html><html><head><meta charset="UTF-8"><title>WShort</title></head><body><div id="root"></div></body></html>' > crates/wshort-desktop/ui/dist/index.html
+      - name: Build workspace
+        run: cargo check --workspace --all-targets
+      - name: Check benchmark tool
+        run: cargo check -p bench-check
+      - name: Generated files clean
+        run: git status --porcelain

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320" role="img" aria-label="WShort keyboard-first Word automation">
+  <rect width="960" height="320" fill="#f7f7f5"/>
+  <rect x="40" y="40" width="880" height="240" rx="16" fill="#ffffff" stroke="#d9d9d9"/>
+  <text x="80" y="110" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="44" font-weight="700" fill="#1f1f1f">WShort</text>
+  <text x="80" y="155" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" fill="#4a4a4a">Keyboard-first automation for Microsoft Word</text>
+  <rect x="80" y="190" width="150" height="44" rx="8" fill="#1f6feb"/>
+  <text x="105" y="218" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="600" fill="#ffffff">Ctrl+Alt+S</text>
+  <text x="250" y="218" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" fill="#4a4a4a">Run a shortcut without leaving the keyboard</text>
+</svg>

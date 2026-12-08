@@ -1,0 +1,12 @@
+schemaVersion = 1
+
+[general]
+language = "id-ID"
+
+[shortcuts]
+"format.heading1" = "Ctrl+Alt+1"
+"format.heading2" = "Ctrl+Alt+2"
+"format.body" = "Ctrl+Alt+0"
+
+[api]
+port = 47321

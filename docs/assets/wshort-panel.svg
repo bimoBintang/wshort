@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420" role="img" aria-label="WShort shortcut panel">
+  <rect width="720" height="420" fill="#f7f7f5"/>
+  <rect x="30" y="30" width="660" height="360" rx="14" fill="#ffffff" stroke="#d9d9d9"/>
+  <rect x="30" y="30" width="660" height="42" rx="14" fill="#f0f0ee"/>
+  <text x="52" y="57" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" font-weight="600" fill="#1f1f1f">WShort shortcuts</text>
+  <rect x="52" y="92" width="616" height="44" rx="8" fill="#f7f7f5" stroke="#e2e2e0"/>
+  <text x="68" y="120" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" fill="#1f1f1f">Format Heading 1</text>
+  <text x="560" y="120" font-family="monospace" font-size="14" fill="#1f6feb">Ctrl+1</text>
+  <rect x="52" y="146" width="616" height="44" rx="8" fill="#f7f7f5" stroke="#e2e2e0"/>
+  <text x="68" y="174" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" fill="#1f1f1f">Insert citation</text>
+  <text x="530" y="174" font-family="monospace" font-size="14" fill="#1f6feb">Ctrl+Alt+C</text>
+  <rect x="52" y="200" width="616" height="44" rx="8" fill="#f7f7f5" stroke="#e2e2e0"/>
+  <text x="68" y="228" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" fill="#1f1f1f">Run plugin: Clean References</text>
+  <text x="498" y="228" font-family="monospace" font-size="14" fill="#1f6feb">Ctrl+Shift+R</text>
+  <text x="52" y="285" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#7a7a7a">Type to search shortcuts and run them without touching the mouse.</text>
+</svg>

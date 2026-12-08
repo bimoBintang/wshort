@@ -1,0 +1,60 @@
+# WShort default configuration.
+# This file is embedded in the binary (include_str!) and is the source of truth for
+# "Restore defaults". `Config::default()` must stay identical to this document.
+
+schemaVersion = 3
+
+[general]
+language = "auto"
+startWithWindows = false
+theme = "system"
+checkUpdates = true
+
+[shortcuts]
+enabled = true
+captureMode = "hook"
+lateModifierWindowMs = 0
+multistepTimeoutMs = 1200
+conflictPolicy = "reject"
+bindings = []
+
+[document]
+styleFirst = true
+respectTrackChanges = true
+
+[document.caption]
+label = "Gambar"
+seqId = "Gambar"
+position = "below"
+separator = ". "
+
+[document.caption.numbering]
+kind = "chapter"
+headingLevel = 1
+separator = "."
+
+[document.numbering]
+pageNumberStyle = "arabic"
+restartPerSection = true
+
+[document.bibliography]
+style = "apa"
+autoFormatThreshold = 0.85
+
+[plugins]
+enabled = true
+allowUntrusted = false
+maxPlugins = 50
+disabled = []
+
+[api]
+enabled = false
+port = 47321
+allowedOrigins = []
+tokenTtlMinutes = 1440
+
+[logging]
+level = "info"
+maxFileSizeMb = 5
+maxFiles = 7
+redactPaths = true

@@ -1,0 +1,67 @@
+name: vendor-v8
+
+on:
+  push:
+    paths:
+      - "vendor/**"
+      - "Cargo.lock"
+      - "xtask/**"
+      - ".cargo/config.toml"
+      - ".github/workflows/vendor.yml"
+  pull_request:
+    paths:
+      - "vendor/**"
+      - "Cargo.lock"
+      - "xtask/**"
+      - ".cargo/config.toml"
+      - ".github/workflows/vendor.yml"
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout (sha256 repo)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.head_ref || github.sha }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}"
+          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "$REF"
+          git checkout --detach FETCH_HEAD
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Fetch dependencies
+        run: cargo fetch
+      - name: Test xtask
+        run: cargo test -p xtask
+      - name: Fetch pristine sources for drift check
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/vendor-registry-src"
+          rm -rf "$src"
+          mkdir -p "$src"
+          src_tar="$src"
+          if command -v cygpath >/dev/null 2>&1; then
+            src_tar="$(cygpath -u "$src")"
+          fi
+          fetch() {
+            crate="$1"
+            manifest="$2"
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -n 1)"
+            curl -fsSL "https://static.crates.io/crates/$crate/$crate-$version.crate" \
+              | tar -xz -C "$src_tar"
+          }
+          fetch v8 vendor/wshort-v8/Cargo.toml
+          fetch deno_v8 vendor/deno-v8/Cargo.toml
+          echo "VENDOR_REGISTRY_SRC=$src_tar" >> "$GITHUB_ENV"
+      - name: Check vendored V8 stack
+        shell: bash
+        run: cargo xtask sync-vendor-v8 --check --registry-src "$VENDOR_REGISTRY_SRC"
