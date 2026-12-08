@@ -10,6 +10,11 @@ export function CommandsPage() {
     queryKey: ["commands"],
     queryFn: () => rpc<CommandSpec[]>("command.list", {}),
   });
+  const word = useQuery({
+    queryKey: ["word-status"],
+    queryFn: () => rpc<{ available?: boolean }>("word.status", {}),
+  });
+  const wordAvailable = word.data?.available === true;
 
   const run = useMutation({
     mutationFn: async (id: string) => rpc("command.execute", { id, params: {} }),
@@ -34,13 +39,16 @@ export function CommandsPage() {
           <table className="table">
             <thead><tr><th>ID</th><th>Kategori</th><th></th></tr></thead>
             <tbody>
-              {(list.data ?? []).map((c) => (
-                <tr key={c.id}>
-                  <td><code>{c.id}</code></td>
-                  <td>{c.category ?? "-"}</td>
-                  <td><button className="ghost" onClick={() => run.mutate(c.id)}>Jalankan</button></td>
-                </tr>
-              ))}
+              {(list.data ?? []).map((c) => {
+                const disabled = !!c.mutatesDocument && !wordAvailable;
+                return (
+                  <tr key={c.id}>
+                    <td><code>{c.id}</code></td>
+                    <td>{c.category ?? "-"}{disabled ? " (butuh Word)" : ""}</td>
+                    <td><button className="ghost" onClick={() => run.mutate(c.id)} disabled={disabled}>Jalankan</button></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
