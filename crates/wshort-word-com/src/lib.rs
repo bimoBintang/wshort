@@ -4,7 +4,8 @@
 //! via COM automation. Non-Windows targets compile a small unavailable stub so
 //! the workspace remains buildable during cross-platform development.
 
-#![forbid(unsafe_code)]
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+#![cfg_attr(windows, deny(unsafe_code))]
 
 #[cfg(windows)]
 mod windows_impl;
