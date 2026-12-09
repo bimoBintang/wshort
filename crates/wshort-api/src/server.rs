@@ -49,7 +49,7 @@ impl ApiServer {
         let state = Arc::new(AppState {
             ctx: ApiContext {
                 core,
-                session_id: format!("s_{}", &uuid_like()),
+                session_id: format!("s_{}", uuid_like()),
                 server_version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             port: local_addr.port(),
@@ -138,12 +138,12 @@ async fn pair(State(state): State<Arc<AppState>>, request: Request) -> impl Into
     }
     if let Some(len) = content_length(&headers) {
         if len as usize > limits::MAX_PAYLOAD_BYTES {
-            return rpc_error_response(None, errors::payload_too_large());
+            return reject_oversized(body).await;
         }
     }
     let body = match axum::body::to_bytes(body, limits::MAX_PAYLOAD_BYTES).await {
         Ok(b) => b,
-        Err(_) => return rpc_error_response(None, errors::payload_too_large()),
+        Err(_) => return payload_too_large_response(),
     };
     let req: PairRequest = match serde_json::from_slice(&body) {
         Ok(v) => v,
@@ -226,12 +226,12 @@ async fn rpc(State(state): State<Arc<AppState>>, request: Request) -> impl IntoR
     }
     if let Some(len) = content_length(&headers) {
         if len as usize > limits::MAX_PAYLOAD_BYTES {
-            return rpc_error_response(None, errors::payload_too_large());
+            return reject_oversized(body).await;
         }
     }
     let body = match axum::body::to_bytes(body, limits::MAX_PAYLOAD_BYTES).await {
         Ok(b) => b,
-        Err(_) => return rpc_error_response(None, errors::payload_too_large()),
+        Err(_) => return payload_too_large_response(),
     };
 
     let presented = auth::extract_bearer(
@@ -310,6 +310,30 @@ fn content_length(headers: &HeaderMap) -> Option<u64> {
         .get(axum::http::header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse().ok())
+}
+
+/// HTTP 413 with the JSON-RPC error body. `Connection: close` tells the client
+/// no more requests will follow on this socket.
+fn payload_too_large_response() -> axum::response::Response {
+    let mut response = (
+        StatusCode::PAYLOAD_TOO_LARGE,
+        Json(Response::failure(Value::Null, errors::payload_too_large())),
+    )
+        .into_response();
+    response.headers_mut().insert(
+        axum::http::header::CONNECTION,
+        axum::http::HeaderValue::from_static("close"),
+    );
+    response
+}
+
+/// Reject on `Content-Length` before reading the body, but drain a bounded
+/// prefix first. Without the drain, a client that is still writing sees a
+/// connection reset instead of the 413 (reproduced with reqwest on Windows).
+async fn reject_oversized(body: axum::body::Body) -> axum::response::Response {
+    const DRAIN_LIMIT: usize = 8 * 1024 * 1024;
+    let _ = axum::body::to_bytes(body, DRAIN_LIMIT).await;
+    payload_too_large_response()
 }
 
 fn rpc_error_response(id: Option<Value>, err: ErrorObject) -> axum::response::Response {
