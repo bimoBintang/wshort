@@ -213,15 +213,14 @@ impl PluginState {
     }
 
     pub(crate) fn disarm_watchdog(&self) -> bool {
-        match self.watchdog.compare_exchange(
-            WATCHDOG_RUNNING,
-            WATCHDOG_IDLE,
-            std::sync::atomic::Ordering::SeqCst,
-            std::sync::atomic::Ordering::SeqCst,
-        ) {
-            Ok(WATCHDOG_RUNNING) => true,
-            _ => false,
-        }
+        self.watchdog
+            .compare_exchange(
+                WATCHDOG_RUNNING,
+                WATCHDOG_IDLE,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            )
+            .is_ok()
     }
 
     pub(crate) fn fire_watchdog(&self) -> bool {
@@ -464,6 +463,7 @@ impl PluginHandle {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_plugin_thread(
     id: PluginId,
     spec: PluginSpec,
@@ -501,6 +501,7 @@ pub(crate) fn active_worker_count() -> usize {
     ACTIVE_PLUGIN_THREADS.load(std::sync::atomic::Ordering::Acquire)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_plugin_thread(
     id: PluginId,
     spec: PluginSpec,
@@ -638,11 +639,7 @@ fn run_plugin_thread(
                 .map_err(|error| init_failed("module namespace", error))?;
 
             if let Some(_on_activate) = get_export(&mut js, &namespace, "onActivate") {
-                let result =
-                    call_export(&mut js, &namespace, "onActivate", serde_json::Value::Null).await;
-                if let Err(error) = result {
-                    return Err(error);
-                }
+                call_export(&mut js, &namespace, "onActivate", serde_json::Value::Null).await?;
                 drain_host_tasks(
                     &mut js,
                     &plugin_context,
@@ -724,6 +721,7 @@ fn record_plugin_fault(config: &RuntimeConfig, plugin: &PluginId, error: &WShort
     outcome.quarantined
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn command_loop(
     js: &mut JsRuntime,
     namespace: v8::Global<v8::Object>,
@@ -757,7 +755,7 @@ async fn command_loop(
                     Command::Eval { code, reply } => {
                         generation += 1;
                         if !state.arm_watchdog() {
-                            let err = terminated(&state.id(), TerminationReason::Timeout);
+                            let err = terminated(state.id(), TerminationReason::Timeout);
                             let _ = record_plugin_fault(&config, &id, &err);
                             let _ = reply.send(Err(err));
                             break;
@@ -797,7 +795,7 @@ async fn command_loop(
                     Command::Call { method, params, reply } => {
                         generation += 1;
                         if !state.arm_watchdog() {
-                            let err = terminated(&state.id(), TerminationReason::Timeout);
+                            let err = terminated(state.id(), TerminationReason::Timeout);
                             let _ = record_plugin_fault(&config, &id, &err);
                             let _ = reply.send(Err(err));
                             break;
@@ -861,11 +859,8 @@ fn terminated_error(state: &PluginState, id: &PluginId) -> WShortError {
 async fn eval_js(js: &mut JsRuntime, code: &str) -> Result<Value, WShortError> {
     let promise = js
         .execute_script("wshort:eval", code.to_owned())
-        .map_err(|error| script_failed(error))?;
-    let value = js
-        .resolve(promise)
-        .await
-        .map_err(|error| script_failed(error))?;
+        .map_err(script_failed)?;
+    let value = js.resolve(promise).await.map_err(script_failed)?;
     value_to_json(js, value)
 }
 
@@ -975,7 +970,7 @@ async fn call_export(
 
         let mut args = Vec::with_capacity(arg_values.len());
         for arg in arg_values {
-            let value = serde_v8::to_v8(scope, &arg).map_err(|error| script_failed(error))?;
+            let value = serde_v8::to_v8(scope, &arg).map_err(script_failed)?;
             args.push(v8::Global::new(scope, value));
         }
 
@@ -987,7 +982,7 @@ async fn call_export(
     let result = js
         .with_event_loop_promise(future, Default::default())
         .await
-        .map_err(|error| script_failed(error))?;
+        .map_err(script_failed)?;
     value_to_json(js, result)
 }
 
@@ -997,7 +992,7 @@ fn value_to_json(js: &mut JsRuntime, value: v8::Global<v8::Value>) -> Result<Val
     if value.is_undefined() || value.is_null() {
         return Ok(Value::Null);
     }
-    serde_v8::from_v8(scope, value).map_err(|error| script_failed(error))
+    serde_v8::from_v8(scope, value).map_err(script_failed)
 }
 
 #[cfg(test)]
