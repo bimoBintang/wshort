@@ -8,6 +8,7 @@ on:
       - "xtask/**"
       - ".cargo/config.toml"
       - ".github/workflows/vendor.yml"
+  workflow_dispatch:
   pull_request:
     paths:
       - "vendor/**"
@@ -38,9 +39,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Fetch dependencies
-        run: cargo fetch
+        run: cargo fetch --locked
       - name: Test xtask
-        run: cargo test -p xtask
+        run: cargo test --locked -p xtask
       - name: Fetch pristine sources for drift check
         shell: bash
         run: |
