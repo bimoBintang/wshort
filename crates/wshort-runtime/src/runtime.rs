@@ -100,10 +100,13 @@ impl PluginSpec {
     }
 }
 
+/// In-flight plugin workers: id -> (completion tracker, host task tracker).
+type LoadingWorkers = HashMap<PluginId, (Arc<WorkerCompletion>, Arc<HostTaskTracker>)>;
+
 struct RuntimeInner {
     plugins: RwLock<HashMap<PluginId, PluginHandle>>,
     loading: Mutex<HashMap<PluginId, watch::Sender<bool>>>,
-    loading_workers: Mutex<HashMap<PluginId, (Arc<WorkerCompletion>, Arc<HostTaskTracker>)>>,
+    loading_workers: Mutex<LoadingWorkers>,
     quarantined: Mutex<HashSet<PluginId>>,
     shutting_down: std::sync::atomic::AtomicBool,
     shutdown_started: std::sync::atomic::AtomicBool,

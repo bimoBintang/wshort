@@ -24,10 +24,15 @@ impl WordComAdapter {
     #[must_use]
     pub fn new() -> Self {
         let (tx, rx) = mpsc::channel::<WordRequest>();
-        thread::Builder::new()
+        // If the worker cannot start, the receiver is dropped and every
+        // request fails with `WordUnavailable` instead of panicking.
+        if thread::Builder::new()
             .name("wshort-word-com".to_owned())
             .spawn(move || sta_worker(rx))
-            .expect("spawn word com worker");
+            .is_err()
+        {
+            tracing::error!("failed to spawn Word COM worker; adapter unavailable");
+        }
         Self { tx }
     }
 }
@@ -85,6 +90,17 @@ fn sta_worker(rx: mpsc::Receiver<WordRequest>) {
         );
     }
 
+    // TODO(Fase 1): pump Win32 messages while attached. Without a message
+    // pump, callbacks from Word (or a call we are processing) can deadlock the
+    // STA worker. Polling-only mode must not install any Word event sink.
+    //
+    // TODO(Fase 1): attach to an existing Word instance (ROT/GetActiveObject),
+    // never CreateObject. Release COM references when idle so a closed Word
+    // does not leave WINWORD.EXE alive; on disconnect, detach and re-attach.
+    //
+    // TODO(Fase 1): bound COM calls with a caller-side deadline, mark the
+    // adapter degraded after a hang, and evaluate CoEnableCallCancellation /
+    // CoCancelCall for the blocked worker. See docs/WORD_ADAPTER.md §3.
     while let Ok(req) = rx.recv() {
         match req {
             WordRequest::Capabilities(tx) => {
