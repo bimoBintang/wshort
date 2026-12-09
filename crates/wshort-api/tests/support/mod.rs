@@ -4,13 +4,13 @@
 
 #![allow(dead_code)]
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use wshort_core::{Clock, PortFuture, WordPort};
 use wshort_domain::{
     AffectedRange, CapabilitySet, DocumentContext, DocumentInfo, DocumentOp, OpOutcome,
-    SelectionInfo, SelectionKind,
+    SelectionInfo, SelectionKind, WShortError,
 };
 
 #[derive(Debug, Default)]
@@ -54,6 +54,7 @@ pub struct TestWord {
     capabilities: CapabilitySet,
     context: DocumentContext,
     calls: Mutex<Vec<DocumentOp>>,
+    outcome_unknown: AtomicBool,
 }
 
 impl Default for TestWord {
@@ -68,6 +69,16 @@ impl TestWord {
             capabilities: CapabilitySet::all(),
             context: empty_context(),
             calls: Mutex::new(Vec::new()),
+            outcome_unknown: AtomicBool::new(false),
+        }
+    }
+
+    /// First `apply` disconnects mid-call and reports an unknown outcome; later
+    /// calls would succeed, so any second call proves a retry happened.
+    pub fn with_outcome_unknown() -> Self {
+        Self {
+            outcome_unknown: AtomicBool::new(true),
+            ..Self::new()
         }
     }
 
@@ -77,6 +88,7 @@ impl TestWord {
             capabilities: CapabilitySet::none(),
             context: empty_context(),
             calls: Mutex::new(Vec::new()),
+            outcome_unknown: AtomicBool::new(false),
         }
     }
 
@@ -98,6 +110,13 @@ impl WordPort for TestWord {
     fn apply(&self, op: DocumentOp) -> PortFuture<'_, OpOutcome> {
         if let Ok(mut calls) = self.calls.lock() {
             calls.push(op);
+        }
+        if self.outcome_unknown.swap(false, Ordering::SeqCst) {
+            return Box::pin(async {
+                Err(WShortError::WordOutcomeUnknown {
+                    operation: "document.applyStyle".to_owned(),
+                })
+            });
         }
         Box::pin(async move {
             Ok(OpOutcome {
