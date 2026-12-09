@@ -61,6 +61,7 @@ SYSTEM_DESIGN.md       ← bridge, Word abstraction, plugin system, error, perf,
 DATA_MODEL.md          ← Rust structs + TS interfaces + versioning
 API_SPECIFICATION.md   ← JSON-RPC, capability, error codes, SDK, Office.js mapping
 SECURITY.md            ← threat model, permission, batas sandbox (jujur)
+WORD_ADAPTER.md        ← kontrak adapter COM, risiko COM, urutan implementasi, uji manual
 ROADMAP.md             ← M0–M13 (12 poin each), PoC, metrik, risiko
 TASKS.md               ← WS-xxx + dependency graph + DoD
 BUILD.md               ← toolchain, symlink gn_root lintas drive, vendor wshort-v8/deno-v8, perintah build

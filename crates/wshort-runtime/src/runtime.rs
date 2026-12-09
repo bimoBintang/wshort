@@ -1296,6 +1296,190 @@ mod tests {
         }
     }
 
+    struct CountingHost {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+    }
+    impl crate::context::HostDispatcher for CountingHost {
+        fn call(
+            &self,
+            _plugin: PluginId,
+            _permissions: PermissionSet,
+            _method: HostMethod,
+            _params: Value,
+        ) -> HostFuture {
+            self.calls.fetch_add(1, AtomicOrdering::AcqRel);
+            Box::pin(async { Ok(Value::Null) })
+        }
+    }
+
+    #[tokio::test]
+    async fn infinite_loop_command_is_terminated_and_id_is_reusable() {
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let temp = tempfile::tempdir().unwrap();
+        let (runtime, _) = test_runtime(Arc::new(TestHost {
+            never: AtomicBool::new(false),
+            delay: Duration::ZERO,
+        }));
+        let handle = runtime
+            .load_plugin(plugin_spec(
+                temp.path(),
+                "export function spin(){ while(true){} }",
+                "spin",
+                PermissionSet::default(),
+            ))
+            .await
+            .unwrap();
+        let started = tokio::time::Instant::now();
+        let error = runtime
+            .call(&handle.id, "spin", Value::Null)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error.code(), "WSH-RT-0501" | "WSH-RT-0502"),
+            "unexpected termination error: {error}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "watchdog must fire near the configured command timeout"
+        );
+
+        // The terminated worker must release the id so a fixed plugin can load.
+        let _ = runtime.unload_plugin(&handle.id).await;
+        let reload = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let spec = plugin_spec(
+                    temp.path(),
+                    "export const ok = 1;",
+                    "spin",
+                    PermissionSet::default(),
+                );
+                match runtime.load_plugin(spec).await {
+                    Ok(handle) => break handle,
+                    Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+                }
+            }
+        })
+        .await
+        .expect("terminated plugin id must become reusable");
+        assert_eq!(
+            runtime.unload_plugin(&reload.id).await.unwrap(),
+            ShutdownStatus::Clean
+        );
+    }
+
+    #[tokio::test]
+    async fn termination_cannot_be_caught_or_run_finally_side_effects() {
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let temp = tempfile::tempdir().unwrap();
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let host = Arc::new(CountingHost {
+            calls: Arc::clone(&calls),
+        });
+        let (runtime, _) = test_runtime(host);
+        let source = "import { invoke } from 'wshort:api'; export function spin(){ try { while(true){} } catch(e) { invoke('host.ping'); } finally { invoke('host.ping'); } }";
+        let handle = runtime
+            .load_plugin(plugin_spec(
+                temp.path(),
+                source,
+                "catchy",
+                PermissionSet::default(),
+            ))
+            .await
+            .unwrap();
+        let error = runtime
+            .call(&handle.id, "spin", Value::Null)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error.code(), "WSH-RT-0501" | "WSH-RT-0502"),
+            "unexpected termination error: {error}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            calls.load(AtomicOrdering::Acquire),
+            0,
+            "catch/finally must not reach the host after termination"
+        );
+        let _ = runtime.unload_plugin(&handle.id).await;
+    }
+
+    #[tokio::test]
+    async fn heap_limit_stops_runaway_allocation_without_killing_the_host() {
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let temp = tempfile::tempdir().unwrap();
+        let (runtime, limits) = test_runtime(Arc::new(TestHost {
+            never: AtomicBool::new(false),
+            delay: Duration::ZERO,
+        }));
+        let mut spec = plugin_spec(
+            temp.path(),
+            "export function grow(){ const a=[]; for(;;){ a.push('x'.repeat(1<<20)); } }",
+            "heap",
+            PermissionSet::default(),
+        );
+        spec.limits = Some(RuntimeLimits {
+            heap_limit_bytes: 32 * 1024 * 1024,
+            command_timeout: Duration::from_secs(2),
+            ..limits
+        });
+        let handle = runtime.load_plugin(spec).await.unwrap();
+        let error = runtime
+            .call(&handle.id, "grow", Value::Null)
+            .await
+            .unwrap_err();
+        assert!(
+            error.code().starts_with("WSH-RT-05"),
+            "unexpected heap error: {error}"
+        );
+        let _ = runtime.unload_plugin(&handle.id).await;
+
+        // The rest of the runtime stays usable after a heap termination.
+        let healthy = runtime
+            .load_plugin(plugin_spec(
+                temp.path(),
+                "export const ok = 1;",
+                "after-heap",
+                PermissionSet::default(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            runtime.unload_plugin(&healthy.id).await.unwrap(),
+            ShutdownStatus::Clean
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_host_methods_are_denied_by_the_global_allowlist() {
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let temp = tempfile::tempdir().unwrap();
+        let (runtime, _) = test_runtime(Arc::new(TestHost {
+            never: AtomicBool::new(false),
+            delay: Duration::ZERO,
+        }));
+        let source = "import { invoke } from 'wshort:api'; export async function probe(){ try { await invoke('host.evil'); return 'allowed'; } catch(e) { return e.code; } }";
+        let handle = runtime
+            .load_plugin(plugin_spec(
+                temp.path(),
+                source,
+                "allowlist",
+                PermissionSet::default(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            runtime
+                .call(&handle.id, "probe", Value::Null)
+                .await
+                .unwrap(),
+            json!("WSH-RT-0509")
+        );
+        assert_eq!(
+            runtime.unload_plugin(&handle.id).await.unwrap(),
+            ShutdownStatus::Clean
+        );
+    }
+
     #[cfg(unix)]
     #[allow(unsafe_code)]
     fn peak_rss_bytes() -> usize {

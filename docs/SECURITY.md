@@ -163,13 +163,35 @@ Prinsip: **dokumen user tidak boleh rusak, dan tidak boleh berubah tanpa jejak.*
 
 ## 9. Supply chain & build
 
-- Dependency: `cargo deny` (lisensi + advisory), `cargo audit` di CI.
+- Dependency: `cargo deny` (lisensi + sumber) dan `cargo audit` (advisory) di CI.
+  `deny.toml` membatasi registry ke crates.io, menolak git/registry tak dikenal,
+  dan memakai allowlist lisensi permissif (MIT, Apache-2.0, BSD, ISC, MPL-2.0,
+  Unicode-3.0, Zlib, OpenSSL, dan setara).
+- `cargo audit` juga dijadwalkan mingguan (cron Senin 03:00 UTC) karena
+  advisory baru muncul tanpa perubahan kode.
+- Advisory yang di-ignore: **tidak ada** saat ini. Bila suatu saat perlu,
+  `deny.toml`/job audit wajib mencantumkan id advisory, alasan tidak berlaku,
+  dan tanggal tinjau ulang.
+- Paket path (mis. V8/vendor) tidak punya checksum crates.io. `cargo audit`
+  tetap memindai nama/versi di `Cargo.lock`, tetapi CVE upstream V8 tidak
+  dipetakan oleh RustSec karena paket di-vendor dengan nama `wshort-v8`.
+  Karena itu upgrade V8 ditinjau manual di PR dependensi, bukan diasumsikan
+  tercakup advisory Rust.
+- Update dependensi lewat PR terjadwal, bukan otomatis.
 - Lockfile di-commit; update dependensi via PR terjadwal, bukan otomatis.
 - Build reproducible sedapat mungkin (pin toolchain, `--locked`).
+- Setiap penambahan dependensi wajib dijelaskan di PR (fungsi, lisensi,
+  advisory), dan diff `Cargo.lock` diperiksa agar pin eksak (`=x.y.z`) tidak
+  bergeser tanpa alasan. Lock yang hanya menambah paket tetap harus melalui
+  `cargo audit`.
 - Code signing: Authenticode untuk binary Windows (SmartScreen), signature terpisah untuk
   updater.
 - Plugin: signature Ed25519; registry memverifikasi saat publish; client memverifikasi saat
   install (kecuali mode dev).
+- Arsip `.wshort` adalah masukan tidak tepercaya: entri dengan `..`, path
+  absolut, backslash, drive letter, symlink, nama yang tidak bisa didekode,
+  jumlah entri berlebih, atau ukuran entri/total berlebih ditolak sebelum data
+  diproses. Tidak ada ekstraksi ke disk.
 
 ---
 
@@ -182,3 +204,32 @@ Prinsip: **dokumen user tidak boleh rusak, dan tidak boleh berubah tanpa jejak.*
    jaminan kualitas). Karena itu permission + review registry + tombol cabut izin.
 5. Hook keyboard, secara desain, melihat semua keydown saat Word foreground. Kami membatasi
    apa yang **diproses dan disimpan**, bukan apa yang **terlihat** oleh OS.
+
+---
+
+## 11. Global shortcut hook (Fase 2, Windows)
+
+Hook keyboard tingkat rendah (`WH_KEYBOARD_LL`) hanya akan dipakai bila
+`RegisterHotKey` tidak cukup (mis. butuh chord yang tidak bisa didaftarkan OS).
+Aturan yang mengikat implementasi:
+
+1. **Callback hanya mencocokkan chord terdaftar**, menaruh event ke antrean
+   lock-free/kanal, lalu langsung kembali. Tidak ada COM, RPC, filesystem,
+   plugin, logging, atau alokasi berat di dalam callback. Windows melepas hook
+   yang lambat.
+2. **Tidak menyimpan/meneruskan tombol lain.** Keydown yang tidak cocok dengan
+   chord terdaftar dibuang seketika. Tidak ada keylog, buffer, atau replay ke
+   plugin. Hanya chord terdaftar yang pernah menjadi event di sistem WShort.
+3. **Cakupan Word.** Aksi shortcut hanya dijalankan saat jendela Word aktif
+   (foreground process + window class dicek di sisi worker, bukan di callback).
+4. **Preferensi `RegisterHotKey`** untuk chord sederhana; hook adalah jalur
+   terakhir dan harus bisa dimatikan user. Ini juga mengurangi false positive
+   antivirus/EDR, yang sering menandai low-level keyboard hook sebagai
+   keylogger.
+5. **Proses elevated.** Windows tidak mengirim input dari proses berhak lebih
+   tinggi ke hook proses biasa. Jika Word berjalan sebagai administrator,
+   shortcut WShort tidak akan terlihat; UI harus menjelaskan ini, bukan gagal
+   diam-diam.
+6. **Test/review.** Setiap perubahan callback hook wajib disertai bukti bahwa
+   callback tidak memanggil COM/RPC/plugin (unit test dengan fake sink atau
+   review eksplisit pada PR).
