@@ -203,7 +203,7 @@ Catatan uninstall:
 
 | Rentang | Domain | Contoh |
 |---|---|---|
-| `WSH-WORD-0xxx` | Word availability/COM | `WSH-WORD-0101` Word not running; `WSH-WORD-0102` COM call rejected |
+| `WSH-WORD-0xxx` | Word availability/COM | `WSH-WORD-0101` Word not running / disconnected (transient, re-attach); `0102` COM call rejected; `0103` caller-side timeout (Word hung); `0104` Word busy or adapter degraded (transient) |
 | `WSH-DOC-0xxx` | Dokumen & seleksi | `WSH-DOC-0201` no active document; `WSH-DOC-0202` read-only; `WSH-DOC-0203` invalid selection; `WSH-DOC-0421` verification failed |
 | `WSH-SHORT-0xxx` | Shortcut | `WSH-SHORT-0301` duplicate; `WSH-SHORT-0302` Word conflict; `WSH-SHORT-0303` OS reserved; `WSH-SHORT-0304` unsupported |
 | `WSH-PLUG-0xxx` | Plugin | `WSH-PLUG-0401` invalid manifest; `0402` dependency cycle; `0403` missing dependency; `0404` activation failed; `0405` ID already loaded; `0406` duplicate ID; `0407` illegal lifecycle transition; `0408` manifest version incompatible; `0409` discovery rejected (symlink/size/root) |
