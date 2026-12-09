@@ -288,3 +288,21 @@ Perintah verifikasi lokal terakhir: `cargo test -p wshort-domain -p wshort-runti
 | WS-1304 | Changelog + migrasi config | WS-1302 | 0.5 | Upgrade tanpa kehilangan config |
 | WS-1305 | Dokumentasi pengguna + troubleshooting | WS-1304 | 2.0 | Termasuk batasan |
 | WS-1306 | Rilis beta → stable | WS-1305 | 1.0 | Rollback tersedia |
+
+---
+
+## Debt & regression notes
+
+| ID | Utang | Alasan / tautan | Rencana |
+|---|---|---|---|
+| WS-D01 | Tiga `#[allow(clippy::too_many_arguments)]` pada fungsi thread plugin (`spawn_plugin_thread` 10 arg, `run_plugin_thread` 9, `command_loop` 9) | Ditambahkan di komit `0c9c45c` (PR lint runtime terpisah) agar gate clippy tetap `-D warnings` | Refaktor ke struct konfigurasi saat M2; hapus allow setelahnya |
+| WS-D02 | `WordComAdapter` memakai `mpsc::recv_timeout` di dalam future (memblokir executor saat menunggu Word) | Skeleton Fase 1; belum ada panggilan COM nyata | Pindahkan ke `spawn_blocking`/worker async saat Fase 1 Windows |
+| WS-D03 | Test `#[ignore]` Word belum punya log dari mesin Windows+Word | CI tidak punya Word | Jalankan `cargo test -p wshort-word-com -- --ignored`, lampirkan log + versi Windows/Word/mesin di PR |
+
+### Status M12 (2026-12-09)
+
+| ID | Status | Bukti / catatan |
+|---|---|---|
+| WS-1203 | DONE | Zip slip (traversal/absolut/backslash/drive), symlink, dan zip bomb (jumlah entri + ukuran entri/total) ditolak di `wshort-config` |
+| WS-1204 | DONE | Payload melebihi batas mengembalikan HTTP 413 + `Connection: close`; badan dikuras berbatas agar klien Windows tidak melihat reset. Rate limit 429 tetap |
+| WS-1205 | DONE | `cargo audit` + `cargo deny check licenses sources`; cron mingguan; tidak ada advisory yang di-ignore |
