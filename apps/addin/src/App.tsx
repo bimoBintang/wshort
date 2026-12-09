@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { WShortApiClient } from "./api";
 
-type CommandSpec = { id: string; title?: string; category?: string };
+type CommandSpec = { id: string; title?: string; category?: string; permission?: string; mutatesDocument?: boolean };
+type WordStatus = { available?: boolean; host?: string; capabilities?: Record<string, boolean> };
 
 /** WShort Word add-in task pane (scaffold). */
 export function App() {
@@ -9,11 +10,12 @@ export function App() {
   const [code, setCode] = useState("");
   const [token, setToken] = useState("");
   const [status, setStatus] = useState<string>("Belum terhubung.");
-  const [wordStatus, setWordStatus] = useState<unknown>(null);
+  const [wordStatus, setWordStatus] = useState<WordStatus | null>(null);
   const [commands, setCommands] = useState<CommandSpec[]>([]);
   const [result, setResult] = useState("");
 
   const client = useMemo(() => new WShortApiClient(baseUrl), [baseUrl]);
+  const wordAvailable = wordStatus?.available === true;
 
   async function doPair() {
     try {
@@ -29,19 +31,23 @@ export function App() {
   async function refresh() {
     try {
       if (token) client.setToken(token);
-      const ws = await client.call("word.status", {});
+      const ws = await client.call<WordStatus>("word.status", {});
       const cmds = await client.call<CommandSpec[]>("command.list", {});
       setWordStatus(ws);
       setCommands(cmds);
-      setStatus("Data diperbarui.");
+      setStatus(ws.available ? "Word terhubung." : "API terhubung, tapi Word belum tersedia.");
     } catch (e) {
       setStatus(`Error: ${(e as Error).message}`);
     }
   }
 
-  async function runCommand(id: string) {
+  async function runCommand(cmd: CommandSpec) {
+    if (cmd.mutatesDocument && !wordAvailable) {
+      setResult("Word belum terhubung; command dokumen dinonaktifkan.");
+      return;
+    }
     try {
-      const res = await client.call("command.execute", { id, params: {} });
+      const res = await client.call("command.execute", { id: cmd.id, params: {} });
       setResult(JSON.stringify(res, null, 2));
     } catch (e) {
       setResult(`Error: ${(e as Error).message}`);
@@ -68,11 +74,14 @@ export function App() {
           <button className="secondary" onClick={refresh} disabled={!token}>Refresh</button>
         </div>
         <p className="muted">{status}</p>
-        {token && <p className="muted">Token tersimpan di memori sesi (tidak ditulis log).</p>}
+        {token && <p className="muted">Token disimpan di memori sesi (tidak ditulis log).</p>}
       </section>
 
       <section className="card">
         <h3>Word status</h3>
+        <p className="muted">
+          Status: {wordStatus ? (wordAvailable ? "tersedia" : "tidak tersedia") : "belum dicek"}
+        </p>
         <pre>{wordStatus ? JSON.stringify(wordStatus, null, 2) : "Belum ada data."}</pre>
       </section>
 
@@ -80,12 +89,18 @@ export function App() {
         <h3>Commands</h3>
         {commands.length === 0 && <p className="muted">Belum ada data.</p>}
         <ul className="list">
-          {commands.map((c) => (
-            <li key={c.id}>
-              <span><code>{c.id}</code> <small>{c.category ?? ""}</small></span>
-              <button className="secondary" onClick={() => runCommand(c.id)}>Run</button>
-            </li>
-          ))}
+          {commands.map((c) => {
+            const disabled = !!c.mutatesDocument && !wordAvailable;
+            return (
+              <li key={c.id}>
+                <span>
+                  <code>{c.id}</code> <small>{c.category ?? ""}</small>
+                  {disabled ? <small> (butuh Word)</small> : null}
+                </span>
+                <button className="secondary" onClick={() => runCommand(c)} disabled={disabled}>Run</button>
+              </li>
+            );
+          })}
         </ul>
       </section>
 

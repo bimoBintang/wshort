@@ -132,6 +132,9 @@ async fn rpc_rejects_payload_too_large() {
     let token = pair_and_token(&base, server.pairing_code()).await;
     let big = "a".repeat(1024 * 1024 + 10);
     let client = reqwest::Client::new();
+    // The server drains a bounded prefix before closing, so a real client
+    // (UI/CLI) must be able to read the 413 on Windows and Linux instead of
+    // seeing a connection reset while it is still writing.
     let resp = client
         .post(format!("{base}/rpc"))
         .header("Host", base.trim_start_matches("http://"))
@@ -140,7 +143,8 @@ async fn rpc_rejects_payload_too_large() {
         .body(big)
         .send()
         .await
-        .expect("rpc");
+        .expect("oversized request should return a response");
+    assert_eq!(resp.status(), reqwest::StatusCode::PAYLOAD_TOO_LARGE);
     let body: Value = resp.json().await.expect("json");
     assert_eq!(body["error"]["code"], -32011);
     server.shutdown().await;
@@ -275,6 +279,49 @@ async fn idempotency_key_required() {
 }
 
 #[tokio::test]
+async fn word_unknown_outcome_keeps_the_idempotency_entry_unknown() {
+    let word = Arc::new(TestWord::with_outcome_unknown());
+    let clock = Arc::new(TestClock::new(0));
+    let core = Arc::new(Core::new(word.clone(), clock));
+    let server = ApiServer::bind(
+        core,
+        0,
+        vec!["https://addin.example".to_owned()],
+        Duration::from_secs(3600),
+    )
+    .await
+    .expect("bind");
+    let base = format!("http://{}", server.local_addr());
+    let token = pair_and_token(&base, server.pairing_code()).await;
+    let request = json!({
+        "jsonrpc":"2.0","id":1,"method":"document.applyStyle",
+        "params":{"target":{"kind":"selection"},"style":"Heading 1","idempotencyKey":"idem-key-0002"}
+    });
+
+    let first = rpc_call(&base, &token, request.clone()).await;
+    assert_eq!(
+        first["error"]["data"]["wshortCode"], "WSH-WORD-0106",
+        "first attempt: {first}"
+    );
+    assert_eq!(word.call_count(), 1);
+
+    // The host table keeps the reservation unresolved: a retry with the same
+    // key is Unknown and must not execute the document operation again.
+    let second = rpc_call(&base, &token, request).await;
+    assert_eq!(
+        second["error"]["data"]["wshortCode"], "WSH-RT-0525",
+        "retry must be idempotency-unknown: {second}"
+    );
+    assert_eq!(
+        word.call_count(),
+        1,
+        "unknown outcome must not be re-executed"
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn rate_limit_enforced() {
     let (server, base) = start_server().await;
     let token = pair_and_token(&base, server.pairing_code()).await;
@@ -324,4 +371,26 @@ async fn word_status_reports_unavailable_capabilities() {
     assert_eq!(result["available"], false);
     assert_eq!(result["host"], "desktop-com");
     assert_eq!(result["capabilities"]["document.readContext"], false);
+}
+
+#[tokio::test]
+async fn word_status_reports_available_capabilities() {
+    let (server, base) = start_server().await;
+    let token = pair_and_token(&base, server.pairing_code()).await;
+    let resp = rpc_call(
+        &base,
+        &token,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "word.status",
+            "params": {}
+        }),
+    )
+    .await;
+
+    let result = &resp["result"];
+    assert_eq!(result["available"], true);
+    assert_eq!(result["host"], "desktop-com");
+    assert_eq!(result["capabilities"]["document.readContext"], true);
 }

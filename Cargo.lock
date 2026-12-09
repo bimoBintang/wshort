@@ -7227,6 +7227,7 @@ dependencies = [
  "wshort-core",
  "wshort-domain",
  "wshort-runtime",
+ "wshort-word-com",
 ]
 
 [[package]]
@@ -7301,6 +7302,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
  "windows 0.61.3",
  "wshort-core",

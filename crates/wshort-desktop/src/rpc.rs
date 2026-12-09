@@ -5,14 +5,19 @@ use serde_json::Value;
 use tauri::State;
 use wshort_api::methods::{dispatch_for_caller, ApiContext, Caller};
 use wshort_api::rpc::RequestId;
-use wshort_core::ports::{Clock, PortFuture, WordPort};
+#[cfg(not(windows))]
+use wshort_core::ports::PortFuture;
+use wshort_core::ports::{Clock, WordPort};
 use wshort_core::{register_builtins, Core};
+#[cfg(not(windows))]
 use wshort_domain::{CapabilitySet, DocumentContext, DocumentOp, OpOutcome, WShortError};
 
 use crate::AppState;
 
+#[cfg(not(windows))]
 struct UnavailableWordPort;
 
+#[cfg(not(windows))]
 impl WordPort for UnavailableWordPort {
     fn capabilities(&self) -> CapabilitySet {
         CapabilitySet::none()
@@ -44,7 +49,12 @@ impl Clock for SystemClock {
 }
 
 pub fn build_context() -> ApiContext {
-    let mut core = Core::new(Arc::new(UnavailableWordPort), Arc::new(SystemClock));
+    #[cfg(windows)]
+    let word: Arc<dyn WordPort> = Arc::new(wshort_word_com::WordComAdapter::new());
+    #[cfg(not(windows))]
+    let word: Arc<dyn WordPort> = Arc::new(UnavailableWordPort);
+
+    let mut core = Core::new(word, Arc::new(SystemClock));
     let _ = register_builtins(&mut core);
     ApiContext {
         core: Arc::new(core),

@@ -41,6 +41,17 @@ pub enum WShortError {
     #[error("Microsoft Word is not available: {detail}")]
     WordUnavailable { detail: String },
 
+    #[error("Microsoft Word is busy: {detail}")]
+    WordBusy { detail: String },
+
+    #[error("Word adapter is degraded; restart WShort to recover: {detail}")]
+    WordDegraded { detail: String },
+
+    #[error(
+        "Word disconnected during {operation}; document state is unknown, verify before retrying"
+    )]
+    WordOutcomeUnknown { operation: String },
+
     #[error("COM call failed ({hresult:#010x}) during {context}")]
     ComFailure { hresult: i32, context: String },
 
@@ -196,6 +207,9 @@ impl WShortError {
         match self {
             Self::WordUnavailable { .. } => "WSH-WORD-0101",
             Self::ComFailure { .. } => "WSH-WORD-0102",
+            Self::WordBusy { .. } => "WSH-WORD-0104",
+            Self::WordDegraded { .. } => "WSH-WORD-0105",
+            Self::WordOutcomeUnknown { .. } => "WSH-WORD-0106",
             Self::Timeout { .. } => "WSH-WORD-0103",
             Self::NoActiveDocument => "WSH-DOC-0201",
             Self::DocumentReadOnly { .. } => "WSH-DOC-0202",
@@ -245,13 +259,16 @@ impl WShortError {
     #[must_use]
     pub fn class(&self) -> ErrorClass {
         match self {
-            Self::WordUnavailable { .. } | Self::ComFailure { .. } | Self::Timeout { .. } => {
-                ErrorClass::Transient
-            }
+            Self::WordUnavailable { .. }
+            | Self::WordBusy { .. }
+            | Self::ComFailure { .. }
+            | Self::Timeout { .. } => ErrorClass::Transient,
+            Self::WordDegraded { .. } => ErrorClass::Fatal,
             Self::NoActiveDocument
             | Self::DocumentReadOnly { .. }
             | Self::InvalidSelection { .. }
             | Self::DocModificationFailed { .. }
+            | Self::WordOutcomeUnknown { .. }
             | Self::PluginFailure { .. }
             | Self::ScriptError { .. }
             | Self::Io { .. } => ErrorClass::Recoverable,
@@ -354,6 +371,7 @@ mod tests {
     fn every_variant_has_a_stable_code() {
         let samples = [
             WShortError::WordUnavailable { detail: "x".into() },
+            WShortError::WordBusy { detail: "x".into() },
             WShortError::ComFailure {
                 hresult: -1,
                 context: "x".into(),
