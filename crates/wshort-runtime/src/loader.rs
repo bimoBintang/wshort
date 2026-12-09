@@ -24,6 +24,9 @@ use crate::path_handle::VerifiedRoot;
 
 const API_SPECIFIER: &str = "wshort:api";
 
+#[cfg(test)]
+type BeforeLoadHook = Box<dyn Fn(&Path) + Send + Sync>;
+
 /// Loader scoped to one plugin root.
 pub(crate) struct PluginModuleLoader {
     root: PathBuf,
@@ -34,7 +37,7 @@ pub(crate) struct PluginModuleLoader {
     last_denial: Mutex<Option<String>>,
     max_module_bytes: usize,
     #[cfg(test)]
-    before_load_hook: Mutex<Option<Box<dyn Fn(&Path) + Send + Sync>>>,
+    before_load_hook: Mutex<Option<BeforeLoadHook>>,
 }
 
 impl PluginModuleLoader {

@@ -100,10 +100,13 @@ impl PluginSpec {
     }
 }
 
+/// In-flight plugin workers: id -> (completion tracker, host task tracker).
+type LoadingWorkers = HashMap<PluginId, (Arc<WorkerCompletion>, Arc<HostTaskTracker>)>;
+
 struct RuntimeInner {
     plugins: RwLock<HashMap<PluginId, PluginHandle>>,
     loading: Mutex<HashMap<PluginId, watch::Sender<bool>>>,
-    loading_workers: Mutex<HashMap<PluginId, (Arc<WorkerCompletion>, Arc<HostTaskTracker>)>>,
+    loading_workers: Mutex<LoadingWorkers>,
     quarantined: Mutex<HashSet<PluginId>>,
     shutting_down: std::sync::atomic::AtomicBool,
     shutdown_started: std::sync::atomic::AtomicBool,
@@ -761,8 +764,117 @@ pub struct ShutdownReport {
     pub plugins: HashMap<PluginId, ShutdownStatus>,
 }
 
+struct LoadReservationGuard {
+    inner: Arc<RuntimeInner>,
+    id: PluginId,
+    cancel: watch::Sender<bool>,
+    state: Arc<PluginState>,
+    completion: Arc<WorkerCompletion>,
+    host_tasks: Arc<HostTaskTracker>,
+    host_runtime: tokio::runtime::Handle,
+    armed: bool,
+}
+impl LoadReservationGuard {
+    fn new(
+        inner: Arc<RuntimeInner>,
+        id: PluginId,
+        cancel: watch::Sender<bool>,
+        state: Arc<PluginState>,
+        completion: Arc<WorkerCompletion>,
+        host_tasks: Arc<HostTaskTracker>,
+        host_runtime: tokio::runtime::Handle,
+    ) -> Self {
+        Self {
+            inner,
+            id,
+            cancel,
+            state,
+            completion,
+            host_tasks,
+            host_runtime,
+            armed: true,
+        }
+    }
+    fn disarm(&mut self) {
+        self.armed = false;
+        if let Ok(mut loading) = self.inner.loading.lock() {
+            loading.remove(&self.id);
+        }
+        if let Ok(mut workers) = self.inner.loading_workers.lock() {
+            workers.remove(&self.id);
+        }
+    }
+}
+impl Drop for LoadReservationGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        self.cancel.send_replace(true);
+        self.state.terminate(TerminationReason::Shutdown);
+        if let Ok(mut plugins) = self.inner.plugins.write() {
+            plugins.remove(&self.id);
+        }
+        if let Ok(mut loading) = self.inner.loading.lock() {
+            loading.remove(&self.id);
+        }
+        if let Ok(mut workers) = self.inner.loading_workers.lock() {
+            workers.remove(&self.id);
+        }
+        let worker_pending = !self.completion.is_done();
+        let host_pending = self.host_tasks.count() > 0;
+        // A dropped load that has already exited cleanly needs no quarantine.
+        // This avoids briefly rejecting a retry after an ordinary init error.
+        if !worker_pending && !host_pending {
+            return;
+        }
+        let was_new = self
+            .inner
+            .quarantined
+            .lock()
+            .map(|mut q| q.insert(self.id.clone()))
+            .unwrap_or(false);
+        // A prior shutdown path already installed the reaper for this ID.
+        if !was_new {
+            return;
+        }
+        if worker_pending {
+            self.inner
+                .worker_quarantine_count
+                .fetch_add(1, Ordering::AcqRel);
+        }
+        if host_pending {
+            self.inner
+                .host_quarantine_count
+                .fetch_add(1, Ordering::AcqRel);
+        }
+        let inner = Arc::clone(&self.inner);
+        let id = self.id.clone();
+        let completion = Arc::clone(&self.completion);
+        let host_tasks = Arc::clone(&self.host_tasks);
+        self.host_runtime.spawn(async move {
+            completion.wait_forever().await;
+            host_tasks.wait_empty_forever().await;
+            if let Ok(mut q) = inner.quarantined.lock() {
+                q.remove(&id);
+            }
+            if was_new && worker_pending {
+                inner.worker_quarantine_count.fetch_sub(1, Ordering::AcqRel);
+            }
+            if was_new && host_pending {
+                inner.host_quarantine_count.fetch_sub(1, Ordering::AcqRel);
+            }
+        });
+    }
+}
+
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::await_holding_lock
+)]
 mod tests {
     use super::*;
     use crate::context::{HostFuture, HostMethod, HostPermission};
@@ -1223,109 +1335,5 @@ mod tests {
             return usize::MAX;
         }
         counters.PeakWorkingSetSize
-    }
-}
-
-struct LoadReservationGuard {
-    inner: Arc<RuntimeInner>,
-    id: PluginId,
-    cancel: watch::Sender<bool>,
-    state: Arc<PluginState>,
-    completion: Arc<WorkerCompletion>,
-    host_tasks: Arc<HostTaskTracker>,
-    host_runtime: tokio::runtime::Handle,
-    armed: bool,
-}
-impl LoadReservationGuard {
-    fn new(
-        inner: Arc<RuntimeInner>,
-        id: PluginId,
-        cancel: watch::Sender<bool>,
-        state: Arc<PluginState>,
-        completion: Arc<WorkerCompletion>,
-        host_tasks: Arc<HostTaskTracker>,
-        host_runtime: tokio::runtime::Handle,
-    ) -> Self {
-        Self {
-            inner,
-            id,
-            cancel,
-            state,
-            completion,
-            host_tasks,
-            host_runtime,
-            armed: true,
-        }
-    }
-    fn disarm(&mut self) {
-        self.armed = false;
-        if let Ok(mut loading) = self.inner.loading.lock() {
-            loading.remove(&self.id);
-        }
-        if let Ok(mut workers) = self.inner.loading_workers.lock() {
-            workers.remove(&self.id);
-        }
-    }
-}
-impl Drop for LoadReservationGuard {
-    fn drop(&mut self) {
-        if !self.armed {
-            return;
-        }
-        self.cancel.send_replace(true);
-        self.state.terminate(TerminationReason::Shutdown);
-        if let Ok(mut plugins) = self.inner.plugins.write() {
-            plugins.remove(&self.id);
-        }
-        if let Ok(mut loading) = self.inner.loading.lock() {
-            loading.remove(&self.id);
-        }
-        if let Ok(mut workers) = self.inner.loading_workers.lock() {
-            workers.remove(&self.id);
-        }
-        let worker_pending = !self.completion.is_done();
-        let host_pending = self.host_tasks.count() > 0;
-        // A dropped load that has already exited cleanly needs no quarantine.
-        // This avoids briefly rejecting a retry after an ordinary init error.
-        if !worker_pending && !host_pending {
-            return;
-        }
-        let was_new = self
-            .inner
-            .quarantined
-            .lock()
-            .map(|mut q| q.insert(self.id.clone()))
-            .unwrap_or(false);
-        // A prior shutdown path already installed the reaper for this ID.
-        if !was_new {
-            return;
-        }
-        if worker_pending {
-            self.inner
-                .worker_quarantine_count
-                .fetch_add(1, Ordering::AcqRel);
-        }
-        if host_pending {
-            self.inner
-                .host_quarantine_count
-                .fetch_add(1, Ordering::AcqRel);
-        }
-        let inner = Arc::clone(&self.inner);
-        let id = self.id.clone();
-        let completion = Arc::clone(&self.completion);
-        let host_tasks = Arc::clone(&self.host_tasks);
-        self.host_runtime.spawn(async move {
-            completion.wait_forever().await;
-            host_tasks.wait_empty_forever().await;
-            if let Ok(mut q) = inner.quarantined.lock() {
-                q.remove(&id);
-            }
-            if was_new && worker_pending {
-                inner.worker_quarantine_count.fetch_sub(1, Ordering::AcqRel);
-            }
-            if was_new && host_pending {
-                inner.host_quarantine_count.fetch_sub(1, Ordering::AcqRel);
-            }
-        });
     }
 }
