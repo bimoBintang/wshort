@@ -71,6 +71,15 @@ impl TestWord {
         }
     }
 
+    /// Port with no capabilities, i.e. Word is not running/attached.
+    pub fn unavailable() -> Self {
+        Self {
+            capabilities: CapabilitySet::none(),
+            context: empty_context(),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
     pub fn call_count(&self) -> usize {
         self.calls.lock().map(|c| c.len()).unwrap_or(0)
     }

@@ -23,6 +23,7 @@ wshort-api = { path = "../wshort-api" }
 wshort-core = { path = "../wshort-core" }
 wshort-domain = { path = "../wshort-domain" }
 wshort-runtime = { path = "../wshort-runtime" }
+wshort-word-com = { path = "../wshort-word-com" }
 
 [lints]
 workspace = true

@@ -49,7 +49,7 @@ impl ApiServer {
         let state = Arc::new(AppState {
             ctx: ApiContext {
                 core,
-                session_id: format!("s_{}", &uuid_like()),
+                session_id: format!("s_{}", uuid_like()),
                 server_version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             port: local_addr.port(),
