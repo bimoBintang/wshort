@@ -13,7 +13,7 @@ schemars = { workspace = true }
 jsonschema = { workspace = true }
 tracing = { workspace = true }
 base64 = "0.22"
-zip = { version = "2.2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 wshort-shortcut = { path = "../wshort-shortcut" }
 wshort-domain = { path = "../wshort-domain" }
 
