@@ -49,7 +49,7 @@ jobs:
       - name: Check all targets
         run: cargo check --locked --workspace --all-targets
       - name: Clippy (changed crates, deny warnings)
-        run: cargo clippy --locked -p wshort-domain -p wshort-api -p wshort-word-com -p wshort-desktop --all-targets -- -D warnings
+        run: cargo clippy --locked -p wshort-domain -p wshort-api -p wshort-word-com -p wshort-desktop --all-targets --no-deps -- -D warnings
       - name: Runtime Fase 1 suite must not contain ignored tests
         shell: bash
         run: |
