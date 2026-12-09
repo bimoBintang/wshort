@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use wshort_core::ports::{PortFuture, WordPort};
 use wshort_domain::{CapabilitySet, DocumentContext, DocumentOp, OpOutcome, WShortError};
 

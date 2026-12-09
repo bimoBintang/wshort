@@ -17,7 +17,14 @@ async fn start_server() -> (ApiServer, String) {
 }
 
 async fn start_server_with_origins(allowed_origins: Vec<String>) -> (ApiServer, String) {
-    let word = Arc::new(TestWord::new());
+    start_server_with_word(TestWord::new(), allowed_origins).await
+}
+
+async fn start_server_with_word(
+    word: TestWord,
+    allowed_origins: Vec<String>,
+) -> (ApiServer, String) {
+    let word = Arc::new(word);
     let clock = Arc::new(TestClock::new(0));
     let core = Arc::new(Core::new(word, clock));
     let server = ApiServer::bind(core, 0, allowed_origins, Duration::from_secs(3600))
@@ -295,7 +302,11 @@ async fn rate_limit_enforced() {
 
 #[tokio::test]
 async fn word_status_reports_unavailable_capabilities() {
-    let (server, base) = start_server().await;
+    let (server, base) = start_server_with_word(
+        TestWord::unavailable(),
+        vec!["https://addin.example".to_owned()],
+    )
+    .await;
     let token = pair_and_token(&base, server.pairing_code()).await;
     let resp = rpc_call(
         &base,
