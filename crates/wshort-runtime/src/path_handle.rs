@@ -147,6 +147,58 @@ fn is_within(root: &Path, child: &Path) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod jail_tests {
+    use super::*;
+    use std::fs;
+
+    #[cfg(windows)]
+    fn link_dir(link: &Path, target: &Path) {
+        // Junctions can be created without elevation on Windows runners.
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .status()
+            .expect("run mklink");
+        assert!(status.success(), "mklink /J failed");
+    }
+
+    #[cfg(unix)]
+    fn link_dir(link: &Path, target: &Path) {
+        std::os::unix::fs::symlink(target, link).expect("symlink");
+    }
+
+    #[test]
+    fn opens_a_file_inside_the_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("root");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("main.js"), "export const ok = 1;").unwrap();
+        let verified = VerifiedRoot::open(&root).unwrap();
+        let (_file, path) = verified.open_child(&root.join("main.js")).unwrap();
+        assert!(path.ends_with("main.js"));
+    }
+
+    #[test]
+    fn rejects_a_link_that_escapes_the_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("root");
+        let outside = temp.path().join("outside");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("evil.js"), "export const pwn = 1;").unwrap();
+        link_dir(&root.join("link"), &outside);
+
+        let verified = VerifiedRoot::open(&root).unwrap();
+        let error = verified
+            .open_child(&root.join("link").join("evil.js"))
+            .expect_err("a link outside the root must be rejected");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::is_within;
     use std::path::Path;
