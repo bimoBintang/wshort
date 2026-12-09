@@ -64,7 +64,7 @@ pub fn import_bundle(blob_base64: &str) -> Result<ImportedBundle, String> {
 
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-        let name = file.name().to_owned();
+        let name = file.name().map_err(|e| e.to_string())?.to_string();
         if name.ends_with('/') {
             continue;
         }
